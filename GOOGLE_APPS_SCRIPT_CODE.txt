@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Direct Backend Test</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+      body { background: #f6f3ea; }
+      main {
+        width: min(760px, calc(100% - 2rem));
+        margin: 3rem auto;
+        padding: 1rem;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+      h1 { margin: 0 0 1rem; font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1; }
+      label { display: grid; gap: 0.45rem; margin: 1rem 0; color: var(--green-dark); font-weight: 850; }
+      input, textarea { width: 100%; padding: 0.85rem; border: 1px solid var(--line); border-radius: var(--radius); }
+      textarea { min-height: 220px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .test-link { display: inline-block; margin-top: 0.8rem; color: var(--green); font-weight: 900; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Direct test</p>
+      <h1>Google order service</h1>
+      <p>This page does not use <code>config.js</code>. It tests the Apps Script URL directly.</p>
+
+      <label>
+        Admin key
+        <input id="admin-key" placeholder="Paste the exact admin key from Apps Script">
+      </label>
+
+      <button class="primary-action" type="button" id="test-button">Test direct connection</button>
+      <a class="test-link" id="open-url" href="#" target="_blank" rel="noreferrer">Open test URL in a new tab</a>
+
+      <label>
+        Result
+        <textarea id="result" readonly></textarea>
+      </label>
+    </main>
+
+    <script>
+      const BACKEND_URL = "https://script.google.com/macros/s/AKfycbwmCvW65uB9QT8OEDHZU6eiBXDBPlqg1c9a3fEwmdp0QwN2LC5ZMNV7MzaKTcvphRL2fA/exec";
+      const keyInput = document.querySelector("#admin-key");
+      const button = document.querySelector("#test-button");
+      const result = document.querySelector("#result");
+      const openUrl = document.querySelector("#open-url");
+      let directHandler = null;
+
+      function directBackendCallback(response) {
+        if (typeof directHandler === "function") {
+          directHandler(response);
+        }
+      }
+
+      window.directBackendCallback = directBackendCallback;
+
+      function makeUrl(adminKey, callbackName) {
+        const url = new URL(BACKEND_URL);
+        url.searchParams.set("action", "list");
+        url.searchParams.set("adminKey", adminKey);
+        url.searchParams.set("callback", callbackName);
+        return url;
+      }
+
+      function show(text) {
+        result.value = text;
+      }
+
+      button.addEventListener("click", () => {
+        const adminKey = keyInput.value.trim();
+
+        if (!adminKey) {
+          show("Paste the admin key first.");
+          return;
+        }
+
+        const url = makeUrl(adminKey, "directBackendCallback");
+        const script = document.createElement("script");
+        let finished = false;
+
+        openUrl.href = makeUrl(adminKey, "cb").toString();
+        show(`Testing this URL:\n${url.toString()}\n\nWaiting for Google...`);
+
+        const timer = window.setTimeout(() => {
+          if (finished) return;
+          finished = true;
+          directHandler = null;
+          script.remove();
+          show(`Timed out.\n\nOpen this URL directly and tell me what it shows:\n${openUrl.href}`);
+        }, 12000);
+
+        directHandler = (response) => {
+          if (finished) return;
+          finished = true;
+          window.clearTimeout(timer);
+          directHandler = null;
+          script.remove();
+          show(`Success loading Google Apps Script.\n\nResponse:\n${JSON.stringify(response, null, 2)}`);
+        };
+
+        script.onerror = () => {
+          if (finished) return;
+          finished = true;
+          window.clearTimeout(timer);
+          directHandler = null;
+          script.remove();
+          show(`Script load failed.\n\nOpen this URL directly and tell me what it shows:\n${openUrl.href}`);
+        };
+
+        script.src = url.toString();
+        document.body.append(script);
+      });
+    </script>
+  </body>
+</html>
